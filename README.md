@@ -21,8 +21,7 @@
 curl -fsSL https://raw.githubusercontent.com/ai-workspace-infra/postgresql.svc.plus/main/scripts/init_vhost.sh \
   | bash -s -- 17 db.example.com
 ```
-- bash -s -- <PG版本> <域名>
-- 默认安装最新稳定版 (PG 16)，使用当前主机名作为域名
+- `bash -s -- <PG版本> <域名>`（支持 `14`–`19`；示例使用 `17`，未传参数时 `init_vhost.sh` 默认 `16` 以保持向后兼容）
 
 > **详细指南**: 查看 [docs/QUICKSTART.md](docs/QUICKSTART.md) | [完整指南](docs/PROJECT_DETAILS.md)
 
@@ -145,11 +144,21 @@ GitHub Actions 工作流 (`.github/workflows/ci-pipeline.yaml` / `pipeline.yaml`
 | Redis | **hstore + UNLOGGED** | 高速键值缓存 |
 
 ### 🛠️ 技术栈
-- **PostgreSQL**: 16/17/18 (PGDG)
+- **PostgreSQL**: 16/17 (默认)/18/19 (PGDG)
 - **扩展**: pgvector, pg_jieba, pgmq, pg_cron, pg_trgm
 - **TLS 隧道**: stunnel4
 - **证书管理**: Caddy (ACME) 或自签名
 - **容器编排**: Docker Compose 或 Kubernetes/Helm
+
+### 📊 PostgreSQL 版本支持矩阵
+
+| PG 主版本 | 基础镜像 Tag（2026-12-21 校验） | 状态 | `pgvector` (`v1.0.0`) | `pgmq` (`v1.13.2`) | `pg_jieba` (`v2.0.1`) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **PG 17** | `postgres:17.12-bookworm` / `17-bookworm` | **默认推荐**（Docker Compose / 迁移脚本） | 支持 | 支持 | 默认开启（注：上游存在 issue #66） |
+| **PG 18** | `postgres:18.7-bookworm` / `18-bookworm` | 已支持 | 支持 | 支持 | 默认开启 |
+| **PG 19** | `postgres:19.0-bookworm` / `19-bookworm` | GA 已支持 | 支持 | 支持 | 默认关闭（无上游 PG19 校验，可通过 `INSTALL_PG_JIEBA` 控制） |
+
+> 说明：为避免破坏性变更，`deploy/docker/docker-compose.yml` 与 `scripts/db_full_migration.sh` 保持 **PG 17** 为默认值；`scripts/init_vhost.sh` 与备份脚本保持 **PG 16** 为默认参数，同时均已支持 `14`–`19`（含 PG 18 / PG 19）。
 
 ---
 
