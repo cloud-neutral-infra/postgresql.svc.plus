@@ -157,7 +157,7 @@ jobs:
         uses: hashicorp/vault-action@v4
         with:
           url: https://vault.svc.plus
-          role: github-actions-postgresql-${{ needs.prep.outputs.environment }}
+          role: ${{ needs.prep.outputs.environment == 'sit' && 'github-actions-postgresql-infra-sit' || format('github-actions-postgresql-{0}', needs.prep.outputs.environment) }}
           jwtGithubAudience: vault
           method: jwt
           secrets: |
