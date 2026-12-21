@@ -27,9 +27,9 @@ on:
         default: false
         type: boolean
       pg_version:
-        description: PostgreSQL version to build.
+        description: PostgreSQL version to build (for the default PG17 matrix entry).
         required: false
-        default: "17.0"
+        default: "17.12"
         type: string
   workflow_call:
     inputs:
@@ -48,9 +48,9 @@ on:
         default: false
         type: boolean
       pg_version:
-        description: PostgreSQL version to build.
+        description: PostgreSQL version to build (for the default PG17 matrix entry).
         required: false
-        default: "17.0"
+        default: "17.12"
         type: string
 
 permissions:
@@ -96,22 +96,58 @@ jobs:
             image_name: stunnel-server
             dockerfile: deploy/base-images/stunnel-server.Dockerfile
             context: deploy/base-images
+            tag_suffix: ""
+            allow_latest: true
             build_args: ""
           - name: build-push-ghcr-image-stunnel-client
             image_name: stunnel-client
             dockerfile: deploy/base-images/stunnel-client.Dockerfile
             context: deploy/base-images
+            tag_suffix: ""
+            allow_latest: true
             build_args: ""
-          - name: build-push-ghcr-image-postgresql
+          - name: build-push-ghcr-image-postgresql-17
             image_name: postgresql
             dockerfile: deploy/base-images/postgres-runtime-wth-extensions.Dockerfile
             context: deploy/base-images
+            tag_suffix: ""
+            allow_latest: true
             build_args: |
               PG_MAJOR=17
-              PG_VERSION=${{ inputs.pg_version || '17.0' }}
+              PG_VERSION=${{ inputs.pg_version || '17.12' }}
               PG_JIEBA_VERSION=v2.0.1
-              PG_VECTOR_VERSION=v0.8.1
-              PGMQ_VERSION=v1.8.0
+              PG_VECTOR_VERSION=v1.0.0
+              PGMQ_VERSION=v1.13.2
+              INSTALL_PG_JIEBA=true
+          - name: build-push-ghcr-image-postgresql-18
+            image_name: postgresql
+            dockerfile: deploy/base-images/postgres-runtime-wth-extensions.Dockerfile
+            context: deploy/base-images
+            tag_suffix: "-pg18"
+            allow_latest: false
+            build_args: |
+              PG_MAJOR=18
+              PG_VERSION=18.7
+              PG_JIEBA_VERSION=v2.0.1
+              PG_VECTOR_VERSION=v1.0.0
+              PGMQ_VERSION=v1.13.2
+              INSTALL_PG_JIEBA=true
+          - name: build-push-ghcr-image-postgresql-19
+            image_name: postgresql
+            dockerfile: deploy/base-images/postgres-runtime-wth-extensions.Dockerfile
+            context: deploy/base-images
+            tag_suffix: "-pg19"
+            allow_latest: false
+            # pgvector v1.0.0 and pgmq v1.13.2 support PG15-PG19.
+            # Upstream jaiminpan/pg_jieba (v2.0.1, last commit 2022-11-22) is
+            # skipped by default on PG19 until validated against PG19 headers.
+            build_args: |
+              PG_MAJOR=19
+              PG_VERSION=19.0
+              PG_JIEBA_VERSION=v2.0.1
+              PG_VECTOR_VERSION=v1.0.0
+              PGMQ_VERSION=v1.13.2
+              INSTALL_PG_JIEBA=false
     steps:
       - name: Check Out Repository
         uses: actions/checkout@0c366fd6a839edf440554fa01a7085ccba70ac98
@@ -153,10 +189,10 @@ jobs:
           # (compose 合法、CI 全绿、只有 Doco-CD 在主机上静默重试)。
           images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.image_name }}
           tags: |
-            type=raw,value=${{ github.ref_name }},enable=${{ github.ref_type == 'tag' }}
-            type=raw,value=${{ inputs.image_tag }},enable=${{ inputs.image_tag != '' }}
-            type=sha,format=long,enable=${{ inputs.image_tag == '' }}
-            type=raw,value=latest,enable=${{ inputs.push_latest == true }}
+            type=raw,value=${{ github.ref_name }}${{ matrix.tag_suffix }},enable=${{ github.ref_type == 'tag' }}
+            type=raw,value=${{ inputs.image_tag }}${{ matrix.tag_suffix }},enable=${{ inputs.image_tag != '' }}
+            type=raw,value=sha-${{ github.sha }}${{ matrix.tag_suffix }},enable=${{ inputs.image_tag == '' }}
+            type=raw,value=latest,enable=${{ inputs.push_latest == true && matrix.allow_latest == true }}
 
       - name: Build And Push Image
         uses: docker/build-push-action@83bfd93ab480705a7b99a2ed02765137f5ab55ba
@@ -187,5 +223,7 @@ jobs:
             ghcr.io/${{ github.repository_owner }}/stunnel-server:${{ github.ref_name }}
             ghcr.io/${{ github.repository_owner }}/stunnel-client:${{ github.ref_name }}
             ghcr.io/${{ github.repository_owner }}/postgresql:${{ github.ref_name }}
+            ghcr.io/${{ github.repository_owner }}/postgresql:${{ github.ref_name }}-pg18
+            ghcr.io/${{ github.repository_owner }}/postgresql:${{ github.ref_name }}-pg19
           GH_TOKEN: ${{ github.token }}
         run: .github/scripts/publish-release-artifacts.sh
